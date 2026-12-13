@@ -7,28 +7,26 @@ void main() {
   group('TransportRouter.resolveConnect', () {
     test('the default resolves to HID on Android and macOS', () {
       expect(
-        TransportRouter(
-          platform: TargetPlatform.android,
-        ).resolveConnect(null),
+        TransportRouter(platform: TargetPlatform.android).resolveConnect(null),
         BluetoothTransport.hid,
       );
       expect(
-        TransportRouter(
-          platform: TargetPlatform.macOS,
-        ).resolveConnect(null),
+        TransportRouter(platform: TargetPlatform.macOS).resolveConnect(null),
         BluetoothTransport.hid,
       );
     });
 
-    test('the default resolves to serial on Windows (no HID implementation)',
-        () {
-      expect(
-        TransportRouter(
-          platform: TargetPlatform.windows,
-        ).resolveConnect(null),
-        BluetoothTransport.spp,
-      );
-    });
+    test(
+      'the default resolves to serial on Windows (no HID implementation)',
+      () {
+        expect(
+          TransportRouter(
+            platform: TargetPlatform.windows,
+          ).resolveConnect(null),
+          BluetoothTransport.spp,
+        );
+      },
+    );
 
     test('explicit transports are returned unchanged on every platform', () {
       for (final platform in TargetPlatform.values) {
@@ -56,16 +54,10 @@ void main() {
       expect(router.transportFor('00:11:22:33:44:55'), isNull);
 
       router.record('00:11:22:33:44:55', BluetoothTransport.spp);
-      expect(
-        router.transportFor('00:11:22:33:44:55'),
-        BluetoothTransport.spp,
-      );
+      expect(router.transportFor('00:11:22:33:44:55'), BluetoothTransport.spp);
 
       router.record('00:11:22:33:44:55', BluetoothTransport.hid);
-      expect(
-        router.transportFor('00:11:22:33:44:55'),
-        BluetoothTransport.hid,
-      );
+      expect(router.transportFor('00:11:22:33:44:55'), BluetoothTransport.hid);
 
       router.forget('00:11:22:33:44:55');
       expect(router.transportFor('00:11:22:33:44:55'), isNull);

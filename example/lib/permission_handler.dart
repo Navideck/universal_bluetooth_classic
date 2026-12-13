@@ -41,8 +41,8 @@ class PermissionHandler {
     if (locationPermissionGranted && blePermissionGranted) return true;
 
     if (!blePermissionGranted) {
-      PermissionStatus blePermissionCheck =
-          await Permission.bluetooth.request();
+      PermissionStatus blePermissionCheck = await Permission.bluetooth
+          .request();
       if (blePermissionCheck.isPermanentlyDenied) {
         print("Bluetooth Permission Permanently Denied");
         openAppSettings();
@@ -51,8 +51,8 @@ class PermissionHandler {
     }
 
     if (!locationPermissionGranted) {
-      PermissionStatus locationPermissionCheck =
-          await Permission.location.request();
+      PermissionStatus locationPermissionCheck = await Permission.location
+          .request();
       if (locationPermissionCheck.isPermanentlyDenied) {
         print("Location Permission Permanently Denied");
         openAppSettings();

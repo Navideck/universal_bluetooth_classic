@@ -12,10 +12,7 @@ import 'package:universal_bluetooth_classic/src/generated/mac_sdp.g.dart';
 /// ([AndroidSdpConfig] or [MacSdpConfig]), so neither platform's generated code
 /// has to carry the other platform's type.
 class SdpConfig {
-  SdpConfig({
-    this.macSdpConfig,
-    this.androidSdpConfig,
-  });
+  SdpConfig({this.macSdpConfig, this.androidSdpConfig});
 
   /// The macOS SDP record, used when registering on macOS.
   MacSdpConfig? macSdpConfig;

@@ -84,16 +84,32 @@ class BluetoothDeviceItem extends StatelessWidget {
   Future<void> sendAndroidKeyboardKey() async {
     await UniversalBluetooth.send(
       device.address,
-      Uint8List.fromList(
-        [0x01, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00],
-      ), // Key A Down
+      Uint8List.fromList([
+        0x01,
+        0x00,
+        0x00,
+        0x04,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+      ]), // Key A Down
     );
     await Future.delayed(const Duration(milliseconds: 200));
     await UniversalBluetooth.send(
       device.address,
-      Uint8List.fromList(
-        [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
-      ), // Key A Up
+      Uint8List.fromList([
+        0x01,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+      ]), // Key A Up
     );
   }
 
@@ -147,36 +163,15 @@ class BluetoothDeviceItem extends StatelessWidget {
         ),
         ResponsiveButtonsGrid(
           children: [
-            PlatformButton(
-              onPressed: pairDevice,
-              text: "Pair",
-            ),
-            PlatformButton(
-              onPressed: unPairDevice,
-              text: "UnPair",
-            ),
-            PlatformButton(
-              onPressed: connect,
-              text: "Connect",
-            ),
-            PlatformButton(
-              onPressed: disconnect,
-              text: "Disconnect",
-            ),
-            PlatformButton(
-              onPressed: send,
-              text: "Send Report",
-            ),
-            PlatformButton(
-              onPressed: connectSerial,
-              text: "Connect SPP",
-            ),
-            PlatformButton(
-              onPressed: sendSerial,
-              text: "Send SPP",
-            ),
+            PlatformButton(onPressed: pairDevice, text: "Pair"),
+            PlatformButton(onPressed: unPairDevice, text: "UnPair"),
+            PlatformButton(onPressed: connect, text: "Connect"),
+            PlatformButton(onPressed: disconnect, text: "Disconnect"),
+            PlatformButton(onPressed: send, text: "Send Report"),
+            PlatformButton(onPressed: connectSerial, text: "Connect SPP"),
+            PlatformButton(onPressed: sendSerial, text: "Send SPP"),
           ],
-        )
+        ),
       ],
     );
   }

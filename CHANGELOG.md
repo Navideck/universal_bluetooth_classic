@@ -1,3 +1,21 @@
+## 1.4.1
+
+* Migrate the Android build to AGP built-in Kotlin. The plugin no longer
+  applies the Kotlin Gradle Plugin (`kotlin-android`), which Flutter warns
+  about and which AGP 9 rejects. Flutter applies KGP automatically when
+  `android.builtInKotlin=false`, so projects that have not migrated yet keep
+  building.
+* Updates the minimum supported SDK version to Flutter 3.44/Dart 3.12, the
+  first Flutter release that enforces KGP 2.0.0 and supports AGP 9. The Dart
+  sources are reformatted with the Dart 3.12 formatter, whose tall style applies
+  from language version 3.7.
+* Raise the Android compile SDK to 36 and the Java/Kotlin target to 17 to
+  match AGP 9.
+* Fix the Android unit tests: they referenced the removed
+  `onMethodCall` platform-channel stub and could not resolve `kotlin.test`
+  under AGP built-in Kotlin. They now cover the device type/class mapping and
+  run on JUnit 5 (`kotlin-test-junit5`).
+
 ## 1.4.0
 
 * Add `sendHidReport(deviceId, reportId, payload)` and

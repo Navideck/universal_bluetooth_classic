@@ -9,12 +9,7 @@ import 'package:universal_bluetooth_example/global_widgets.dart';
 import 'package:universal_bluetooth_example/permission_handler.dart';
 
 void main() {
-  runApp(
-    const MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: MyApp(),
-    ),
-  );
+  runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: MyApp()));
 }
 
 class MyApp extends StatefulWidget {
@@ -92,9 +87,9 @@ class _MyAppState extends State<MyApp> {
   }
 
   void showSnackbar(message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message.toString())),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message.toString())));
   }
 
   Future<void> startScan() async {
@@ -140,9 +135,7 @@ class _MyAppState extends State<MyApp> {
     try {
       await UniversalBluetooth.setupSdp(
         config: SdpConfig(
-          macSdpConfig: MacSdpConfig(
-            sdpPlistFile: "SerialPortDictionary",
-          ),
+          macSdpConfig: MacSdpConfig(sdpPlistFile: "SerialPortDictionary"),
           androidSdpConfig: AndroidSdpConfig(
             name: "BlueHID",
             description: "Android HID",
@@ -252,14 +245,8 @@ class _MyAppState extends State<MyApp> {
         children: [
           ResponsiveButtonsGrid(
             children: [
-              PlatformButton(
-                onPressed: setupSdp,
-                text: "SetupSdp",
-              ),
-              PlatformButton(
-                onPressed: closeSdp,
-                text: "CloseSdp",
-              ),
+              PlatformButton(onPressed: setupSdp, text: "SetupSdp"),
+              PlatformButton(onPressed: closeSdp, text: "CloseSdp"),
               PlatformButton(
                 onPressed: () async {
                   try {
@@ -298,14 +285,8 @@ class _MyAppState extends State<MyApp> {
                   }
                 },
               ),
-              PlatformButton(
-                onPressed: startScan,
-                text: "Start Scan",
-              ),
-              PlatformButton(
-                onPressed: stopScan,
-                text: "Stop Scan",
-              ),
+              PlatformButton(onPressed: startScan, text: "Start Scan"),
+              PlatformButton(onPressed: stopScan, text: "Stop Scan"),
               PlatformButton(
                 onPressed: () async {
                   try {
@@ -321,9 +302,7 @@ class _MyAppState extends State<MyApp> {
                 onPressed: () async {
                   try {
                     devices.clear();
-                    devices.addAll(
-                      await UniversalBluetooth.getPairedDevices(),
-                    );
+                    devices.addAll(await UniversalBluetooth.getPairedDevices());
                     print(devices.map((e) => "${e.address} ${e.name}"));
                     setState(() {});
                   } catch (e) {
@@ -343,13 +322,14 @@ class _MyAppState extends State<MyApp> {
             ],
           ),
           SwitchListTile.adaptive(
-              title: const Text("Show devices without name"),
-              value: showDevicesWithoutName,
-              onChanged: (value) {
-                setState(() {
-                  showDevicesWithoutName = !showDevicesWithoutName;
-                });
-              }),
+            title: const Text("Show devices without name"),
+            value: showDevicesWithoutName,
+            onChanged: (value) {
+              setState(() {
+                showDevicesWithoutName = !showDevicesWithoutName;
+              });
+            },
+          ),
           const Divider(),
           Expanded(
             child: ListView.separated(
@@ -362,7 +342,7 @@ class _MyAppState extends State<MyApp> {
                 return const Divider();
               },
             ),
-          )
+          ),
         ],
       ),
     );

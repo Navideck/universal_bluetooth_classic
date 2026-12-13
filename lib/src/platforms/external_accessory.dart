@@ -14,9 +14,7 @@ class ExternalAccessory extends UniversalBluetoothInterface {
   static final _channel = ExternalAccessoryChannel();
 
   @override
-  Future<void> showBluetoothAccessoryPicker({
-    List<String>? withNames,
-  }) {
+  Future<void> showBluetoothAccessoryPicker({List<String>? withNames}) {
     return _channel.showBluetoothAccessoryPicker(withNames ?? []);
   }
 
@@ -65,7 +63,9 @@ class _CallbackHandler extends ExternalAccessoryCallbackChannel {
 
   @override
   Future<void> onConnectionStateChanged(
-      EAAccessory accessory, bool connected) async {
+    EAAccessory accessory,
+    bool connected,
+  ) async {
     _owner.callbacks.onConnectionStateChanged?.call(
       BluetoothConnectionEvent(
         identifier: accessory.connectionID.toString(),

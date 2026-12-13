@@ -93,6 +93,30 @@ Never hand-edit generated files (`*.g.dart`, `*.g.kt`, `*.g.swift`, `*.g.h`, `*.
 
 Async Pigeon methods use `@asyncCallback`, not `@async`, on both `@HostApi` and `@FlutterApi` methods. `@async` (Pigeon 29) generates Kotlin `suspend` functions and Swift `async` / `@MainActor` methods, which would pull in `kotlinx-coroutines-android`, Swift concurrency, and an iOS 13 deployment-target requirement. The callback style keeps the hand-written native implementations callback-based and free of those dependencies.
 
+## Android build uses AGP built-in Kotlin
+
+`android/build.gradle` must not apply `kotlin-android` /
+`org.jetbrains.kotlin.android`. AGP 9 rejects the plugin, and Flutter prints the
+"plugins that apply Kotlin Gradle Plugin (KGP)" warning for every plugin that
+applies it. When an app sets `android.builtInKotlin=false`, Flutter applies KGP
+to plugin projects itself, so the plugin works on both paths.
+
+Configure the compiler through the top-level block, not the removed
+`android { kotlinOptions { ... } }`:
+
+```groovy
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+```
+
+This is why the minimum Flutter/Dart version is 3.44/3.12: `kotlin.compilerOptions`
+requires KGP 2.0.0, which Flutter enforces from 3.44. The example app sets
+`android.builtInKotlin=true`, so `flutter build apk` in `example/` exercises the
+built-in Kotlin path.
+
 ## Documentation
 
 Keep `README.md` and `CHANGELOG.md` current with any API change. The README carries two tables: the platform × API matrix (every new or changed public API belongs there) and the platform × transport table (update it whenever a transport or a platform's default transport changes).

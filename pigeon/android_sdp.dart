@@ -19,7 +19,6 @@ import 'package:pigeon/pigeon.dart';
     debugGenerators: true,
   ),
 )
-
 /// Flutter -> Native
 @HostApi()
 abstract class AndroidSdpChannel {

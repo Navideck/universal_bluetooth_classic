@@ -60,36 +60,37 @@ void main() {
     }
   });
 
-  test('routes an spp connection, send, and disconnect to the serial channel',
-      () async {
-    final manager = AccessoryManager.instance;
-    const id = '00:11:22:33:44:55';
+  test(
+    'routes an spp connection, send, and disconnect to the serial channel',
+    () async {
+      final manager = AccessoryManager.instance;
+      const id = '00:11:22:33:44:55';
 
-    await manager.connect(id, transport: BluetoothTransport.spp);
-    await manager.send(id, Uint8List.fromList([1, 2, 3]));
-    await manager.disconnect(id);
+      await manager.connect(id, transport: BluetoothTransport.spp);
+      await manager.send(id, Uint8List.fromList([1, 2, 3]));
+      await manager.disconnect(id);
 
-    expect(calls, <String>[
-      '$serialBase.connect',
-      '$serialBase.send',
-      '$serialBase.disconnect',
-    ]);
-  });
+      expect(calls, <String>[
+        '$serialBase.connect',
+        '$serialBase.send',
+        '$serialBase.disconnect',
+      ]);
+    },
+  );
 
-  test('routes a HID report with its report id to the HID channel', () async {
-    final manager = AccessoryManager.instance;
-    const id = 'AA:BB:CC:DD:EE:FF';
+  test(
+    'routes a HID report with its report id to the HID channel',
+    () async {
+      final manager = AccessoryManager.instance;
+      const id = 'AA:BB:CC:DD:EE:FF';
 
-    await manager.connect(id);
-    await manager.sendHidReport(id, 3, Uint8List.fromList([0xE9, 0x00]));
+      await manager.connect(id);
+      await manager.sendHidReport(id, 3, Uint8List.fromList([0xE9, 0x00]));
 
-    expect(calls, <String>[
-      '$hidBase.connect',
-      '$hidBase.sendHidReport',
-    ]);
-  },
-      skip:
-          kIsWeb ? 'Native HID Pigeon codec requires Int64 accessors.' : false);
+      expect(calls, <String>['$hidBase.connect', '$hidBase.sendHidReport']);
+    },
+    skip: kIsWeb ? 'Native HID Pigeon codec requires Int64 accessors.' : false,
+  );
 
   test('sends identified reports on a peer-initiated HID connection', () async {
     final manager = AccessoryManager.instance;
@@ -104,9 +105,7 @@ void main() {
     await manager.sendHidReport(id, 128, Uint8List.fromList([1]));
     expect(calls, <String>['$hidBase.sendHidReport']);
     await manager.disconnect(id);
-  },
-      skip:
-          kIsWeb ? 'Native HID Pigeon codec requires Int64 accessors.' : false);
+  }, skip: kIsWeb ? 'Native HID Pigeon codec requires Int64 accessors.' : false);
 
   test('delivers report requests as a model and returns the reply', () async {
     final manager = AccessoryManager.instance;
@@ -139,25 +138,25 @@ void main() {
       declined.complete,
     );
     expect(requestCodec.decodeMessage(await declined.future), <Object?>[null]);
-  },
-      skip:
-          kIsWeb ? 'Native HID Pigeon codec requires Int64 accessors.' : false);
+  }, skip: kIsWeb ? 'Native HID Pigeon codec requires Int64 accessors.' : false);
 
-  test('routes the default connection, send, and disconnect to the HID channel',
-      () async {
-    final manager = AccessoryManager.instance;
-    const id = 'AA:BB:CC:DD:EE:FF';
+  test(
+    'routes the default connection, send, and disconnect to the HID channel',
+    () async {
+      final manager = AccessoryManager.instance;
+      const id = 'AA:BB:CC:DD:EE:FF';
 
-    await manager.connect(id);
-    await manager.send(id, Uint8List.fromList([1, 2, 3]));
-    await manager.disconnect(id);
+      await manager.connect(id);
+      await manager.send(id, Uint8List.fromList([1, 2, 3]));
+      await manager.disconnect(id);
 
-    expect(calls, <String>[
-      '$hidBase.connect',
-      '$hidBase.send',
-      '$hidBase.disconnect',
-    ]);
-  });
+      expect(calls, <String>[
+        '$hidBase.connect',
+        '$hidBase.send',
+        '$hidBase.disconnect',
+      ]);
+    },
+  );
 
   test('forgets the transport when a connect fails', () async {
     final manager = AccessoryManager.instance;
@@ -209,10 +208,7 @@ void main() {
     await first;
     await manager.disconnect(id);
 
-    expect(calls, <String>[
-      '$serialBase.connect',
-      '$serialBase.disconnect',
-    ]);
+    expect(calls, <String>['$serialBase.connect', '$serialBase.disconnect']);
   });
 
   test('waits for a pending connect before disconnecting', () async {
@@ -239,10 +235,7 @@ void main() {
     await connecting;
     await disconnecting;
 
-    expect(calls, <String>[
-      '$serialBase.connect',
-      '$serialBase.disconnect',
-    ]);
+    expect(calls, <String>['$serialBase.connect', '$serialBase.disconnect']);
   });
 
   test('closeSdp fails clearly where SDP registration is unsupported', () {

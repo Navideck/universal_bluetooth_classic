@@ -12,7 +12,7 @@ class TransportRouter {
   /// The platform is passed in rather than read from [defaultTargetPlatform]
   /// here, so the only platform checks stay in `_defaultPlatform()` and the
   /// platform classes; see AGENTS.md.
-  TransportRouter({required TargetPlatform platform}) : _platform = platform;
+  TransportRouter({required this._platform});
 
   final TargetPlatform _platform;
   final Map<String, BluetoothTransport> _active = {};

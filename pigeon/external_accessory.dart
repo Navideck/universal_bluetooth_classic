@@ -13,14 +13,11 @@ import 'package:pigeon/pigeon.dart';
     debugGenerators: true,
   ),
 )
-
 /// Flutter -> Native
 @HostApi()
 abstract class ExternalAccessoryChannel {
   @asyncCallback
-  void showBluetoothAccessoryPicker(
-    List<String> withNames,
-  );
+  void showBluetoothAccessoryPicker(List<String> withNames);
 
   @asyncCallback
   void openSession(String protocolString);

@@ -49,11 +49,10 @@ class AccessoryManager extends UniversalBluetoothInterface {
   final Map<String, Future<void>> _pendingConnects = {};
 
   @override
-  Future<void> showBluetoothAccessoryPicker({
-    List<String>? withNames,
-  }) {
-    return _accessoryManagerChannel
-        .showBluetoothAccessoryPicker(withNames ?? []);
+  Future<void> showBluetoothAccessoryPicker({List<String>? withNames}) {
+    return _accessoryManagerChannel.showBluetoothAccessoryPicker(
+      withNames ?? [],
+    );
   }
 
   @override

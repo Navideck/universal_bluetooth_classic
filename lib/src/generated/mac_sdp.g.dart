@@ -46,8 +46,9 @@ bool _deepEquals(Object? a, Object? b) {
   }
   if (a is List && b is List) {
     return a.length == b.length &&
-        a.indexed
-            .every(((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]));
+        a.indexed.every(
+          ((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]),
+        );
   }
   if (a is Map && b is Map) {
     if (a.length != b.length) {
@@ -98,10 +99,7 @@ int _deepHash(Object? value) {
 
 /// The Bluetooth SDP record published by the macOS host.
 class MacSdpConfig {
-  MacSdpConfig({
-    this.sdpPlistFile,
-    this.data,
-  });
+  MacSdpConfig({this.sdpPlistFile, this.data});
 
   /// The name of a property-list resource in the app bundle describing the
   /// service. When omitted, [data] is used.
@@ -111,10 +109,7 @@ class MacSdpConfig {
   Map<String, Object>? data;
 
   List<Object?> _toList() {
-    return <Object?>[
-      sdpPlistFile,
-      data,
-    ];
+    return <Object?>[sdpPlistFile, data];
   }
 
   Object encode() {
@@ -186,9 +181,10 @@ class MacSdpChannel {
   MacSdpChannel({
     BinaryMessenger? binaryMessenger,
     String messageChannelSuffix = '',
-  })  : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix =
-            messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
 
   final BinaryMessenger? pigeonVar_binaryMessenger;
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
@@ -204,8 +200,9 @@ class MacSdpChannel {
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture =
-        pigeonVar_channel.send(<Object?>[config]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[config],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(

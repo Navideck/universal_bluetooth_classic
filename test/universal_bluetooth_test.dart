@@ -21,37 +21,39 @@ void main() {
     UniversalBluetooth.onData = null;
   });
 
-  test('delegates commands and arguments to the platform implementation',
-      () async {
-    final report = Uint8List.fromList([1, 2, 3]);
-    final config = SdpConfig();
+  test(
+    'delegates commands and arguments to the platform implementation',
+    () async {
+      final report = Uint8List.fromList([1, 2, 3]);
+      final config = SdpConfig();
 
-    await UniversalBluetooth.showBluetoothAccessoryPicker(
-      withNames: ['Keyboard'],
-    );
-    await UniversalBluetooth.connect('device-id');
-    await UniversalBluetooth.disconnect();
-    await UniversalBluetooth.send('device-id', report);
-    await UniversalBluetooth.setupSdp(config: config);
-    await UniversalBluetooth.closeSdp();
-    await UniversalBluetooth.startScan();
-    await UniversalBluetooth.stopScan();
-    await UniversalBluetooth.unpair('address');
+      await UniversalBluetooth.showBluetoothAccessoryPicker(
+        withNames: ['Keyboard'],
+      );
+      await UniversalBluetooth.connect('device-id');
+      await UniversalBluetooth.disconnect();
+      await UniversalBluetooth.send('device-id', report);
+      await UniversalBluetooth.setupSdp(config: config);
+      await UniversalBluetooth.closeSdp();
+      await UniversalBluetooth.startScan();
+      await UniversalBluetooth.stopScan();
+      await UniversalBluetooth.unpair('address');
 
-    expect(platform.pickerNames, ['Keyboard']);
-    expect(platform.connectedDeviceId, 'device-id');
-    expect(platform.connectedTransport, isNull);
-    expect(platform.connectedServiceUuid, isNull);
-    expect(platform.disconnectCalled, isTrue);
-    expect(platform.disconnectedIdentifier, isNull);
-    expect(platform.reportDeviceId, 'device-id');
-    expect(platform.report, same(report));
-    expect(platform.sdpConfig, same(config));
-    expect(platform.closeSdpCalled, isTrue);
-    expect(platform.startScanCalled, isTrue);
-    expect(platform.stopScanCalled, isTrue);
-    expect(platform.unpairedAddress, 'address');
-  });
+      expect(platform.pickerNames, ['Keyboard']);
+      expect(platform.connectedDeviceId, 'device-id');
+      expect(platform.connectedTransport, isNull);
+      expect(platform.connectedServiceUuid, isNull);
+      expect(platform.disconnectCalled, isTrue);
+      expect(platform.disconnectedIdentifier, isNull);
+      expect(platform.reportDeviceId, 'device-id');
+      expect(platform.report, same(report));
+      expect(platform.sdpConfig, same(config));
+      expect(platform.closeSdpCalled, isTrue);
+      expect(platform.startScanCalled, isTrue);
+      expect(platform.stopScanCalled, isTrue);
+      expect(platform.unpairedAddress, 'address');
+    },
+  );
 
   test('returns query results from the platform implementation', () async {
     expect(await UniversalBluetooth.isScanning(), isTrue);

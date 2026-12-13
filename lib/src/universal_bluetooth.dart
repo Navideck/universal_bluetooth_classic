@@ -69,13 +69,12 @@ class UniversalBluetooth {
     BluetoothTransport? transport,
     String? serviceUuid,
     Duration? timeout,
-  }) =>
-      _platform.connect(
-        deviceId,
-        transport: transport,
-        serviceUuid: serviceUuid,
-        timeout: timeout,
-      );
+  }) => _platform.connect(
+    deviceId,
+    transport: transport,
+    serviceUuid: serviceUuid,
+    timeout: timeout,
+  );
 
   /// Sends raw [data] to the connected device with the given [identifier].
   ///
@@ -95,8 +94,7 @@ class UniversalBluetooth {
     String identifier,
     int reportId,
     Uint8List data,
-  ) =>
-      _platform.sendHidReport(identifier, reportId, data);
+  ) => _platform.sendHidReport(identifier, reportId, data);
 
   /// Registers a Bluetooth HID service using the given platform-specific
   /// [config].

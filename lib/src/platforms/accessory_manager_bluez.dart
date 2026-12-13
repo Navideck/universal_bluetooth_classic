@@ -33,9 +33,7 @@ class AccessoryManagerBluez extends UniversalBluetoothInterface {
     _deviceRemoved ??= _client.deviceRemoved.listen(_onDeviceRemoved);
 
     // Scans only for Bluetooth Classic devices
-    adapter.setDiscoveryFilter(
-      transport: "bredr",
-    );
+    adapter.setDiscoveryFilter(transport: "bredr");
     await adapter.startDiscovery();
     for (var device in _client.devices) {
       _onDeviceAdd(device);
@@ -150,10 +148,7 @@ class AccessoryManagerBluez extends UniversalBluetoothInterface {
     _deviceChanges.remove(device.address)?.cancel();
   }
 
-  void _onDevicePropertiesChanged(
-    BlueZDevice device,
-    List<String> properties,
-  ) {
+  void _onDevicePropertiesChanged(BlueZDevice device, List<String> properties) {
     if (!properties.contains('Connected')) return;
 
     final connected = device.connected;

@@ -122,9 +122,8 @@ abstract class UniversalBluetoothInterface {
 typedef BluetoothDeviceCallback = void Function(BluetoothDevice device);
 
 /// Callback for connection state changes.
-typedef ConnectionChangeCallback = void Function(
-  BluetoothConnectionEvent event,
-);
+typedef ConnectionChangeCallback =
+    void Function(BluetoothConnectionEvent event);
 
 /// The connection state of a Bluetooth device.
 enum BluetoothConnectionState { connected, disconnected }
@@ -178,11 +177,8 @@ class BluetoothConnectionEvent {
 }
 
 /// Callback for HID get-report requests.
-typedef GetReportCallback = ReportReply? Function(
-  String deviceId,
-  ReportType type,
-  int bufferSize,
-);
+typedef GetReportCallback =
+    ReportReply? Function(String deviceId, ReportType type, int bufferSize);
 
 /// A HID report requested by the connected peer.
 class HidReportRequest {
