@@ -2,7 +2,7 @@
 
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:universal_bluetooth_classic/universal_bluetooth_classic.dart';
 import 'package:universal_bluetooth_example/bluetooth_device.dart';
 import 'package:universal_bluetooth_example/global_widgets.dart';
@@ -87,9 +87,8 @@ class _MyAppState extends State<MyApp> {
   }
 
   void showSnackbar(message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message.toString())));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message.toString())));
   }
 
   Future<void> startScan() async {
