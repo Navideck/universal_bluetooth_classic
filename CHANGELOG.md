@@ -1,3 +1,27 @@
+## 1.4.2
+
+* macOS: open the HID channels without blocking the main thread. Connecting to
+  a phone could time out every time, because IOBluetooth postpones the open to
+  the main queue the plugin was blocking.
+* macOS: honour the `timeout` passed to `connect` while opening the HID
+  channels. Waiting for the Bluetooth link itself is not counted.
+* macOS: `disconnect` cancels a HID `connect` or a `pair` that is still in
+  progress instead of waiting for it.
+* macOS: reopen a link left over from an earlier run of the app, which macOS
+  reports as connected but closes every channel on, and a link that drops while
+  the HID channels are being opened.
+* macOS: close the links opened by `pair` and `connect` when the app quits, when
+  the call fails, and when they only open after `disconnect`. This closes the
+  whole Bluetooth link to the device, including BLE and other profiles, unless
+  a serial connection of this plugin uses it.
+* macOS: open the links of `pair` and `connect` one after the other, so that a
+  device that does not answer cannot keep the others from connecting while it is
+  retried.
+* macOS: accept any address format in the HID `send`, `sendHidReport`, and
+  `disconnect`.
+* macOS: report devices again in every scan. A device found by an earlier scan
+  was never reported again.
+
 ## 1.4.1
 
 * Migrate the Android build to AGP built-in Kotlin. The plugin no longer

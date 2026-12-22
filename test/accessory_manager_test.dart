@@ -238,6 +238,49 @@ void main() {
     expect(calls, <String>['$serialBase.connect', '$serialBase.disconnect']);
   });
 
+  test(
+    'cancels a pending HID connect on macOS and can connect again',
+    () async {
+      final manager = AccessoryManager.instance;
+      const id = '44:55:66:77:88:99';
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      addTearDown(
+        () => debugDefaultTargetPlatformOverride = TargetPlatform.android,
+      );
+      final gate = Completer<ByteData?>();
+      messenger.setMockMessageHandler('$hidBase.connect', (message) {
+        calls.add('$hidBase.connect');
+        return calls.length == 1
+            ? gate.future
+            : Future.value(codec.encodeMessage(<Object?>[null]));
+      });
+      // The native disconnect fails the connect it cancels.
+      messenger.setMockMessageHandler('$hidBase.disconnect', (message) async {
+        calls.add('$hidBase.disconnect');
+        gate.complete(
+          codec.encodeMessage(<Object?>['Cancelled', 'cancelled', null]),
+        );
+        return codec.encodeMessage(<Object?>[null]);
+      });
+
+      final cancelled = expectLater(
+        manager.connect(id, transport: BluetoothTransport.hid),
+        throwsA(isA<PlatformException>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await manager.disconnect(id);
+      await cancelled;
+      await manager.connect(id, transport: BluetoothTransport.hid);
+
+      expect(calls, <String>[
+        '$hidBase.connect',
+        '$hidBase.disconnect',
+        '$hidBase.connect',
+      ]);
+    },
+    skip: kIsWeb ? 'Native HID Pigeon codec requires Int64 accessors.' : false,
+  );
+
   test('closeSdp fails clearly where SDP registration is unsupported', () {
     final manager = AccessoryManager.instance;
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;

@@ -9,6 +9,8 @@ import IOBluetooth
 /// transport: it is unrelated to the HID service registration in
 /// `UniversalBluetoothPlugin`.
 public class BluetoothSerialManager: NSObject, BluetoothSerialPlatformChannel {
+    private static let instances = NSHashTable<BluetoothSerialManager>.weakObjects()
+
     private let callbackChannel: BluetoothSerialCallbackChannel
 
     /// Serial queue for RFCOMM writes. `writeSync` blocks until the peer accepts
@@ -28,6 +30,15 @@ public class BluetoothSerialManager: NSObject, BluetoothSerialPlatformChannel {
     init(callbackChannel: BluetoothSerialCallbackChannel) {
         self.callbackChannel = callbackChannel
         super.init()
+        Self.instances.add(self)
+    }
+
+    /// Whether a serial connection to [address] is open or being opened, so the
+    /// HID transport must not close the link they share. Main thread only.
+    static func isUsingLink(_ address: String) -> Bool {
+        instances.allObjects.contains {
+            $0.pendingConnects[address] != nil || $0.rfcommChannels[address] != nil
+        }
     }
 
     public static func register(with registrar: FlutterPluginRegistrar) {
