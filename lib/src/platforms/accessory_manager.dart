@@ -45,7 +45,8 @@ class AccessoryManager extends UniversalBluetoothInterface {
   /// connect recorded, and a later [send] / [disconnect] would then be routed
   /// to the wrong channel (the platforms reject the duplicate anyway with an
   /// "in progress" error). [disconnect] waits for a pending connect so its
-  /// close lands after the socket the connect leaves behind exists.
+  /// close lands after the socket the connect leaves behind exists, except for
+  /// HID on macOS, where it cancels the connect.
   final Map<String, Future<void>> _pendingConnects = {};
 
   @override
@@ -63,6 +64,20 @@ class AccessoryManager extends UniversalBluetoothInterface {
     // channel the connect started on.
     final transport = _router.transportFor(deviceId);
     final pending = _pendingConnects[deviceId];
+    if (pending != null &&
+        transport == BluetoothTransport.hid &&
+        defaultTargetPlatform == TargetPlatform.macOS) {
+      // The macOS HID connect can take long and is cancelled by the native
+      // disconnect, which also closes a link that opens afterwards.
+      await _hidManagerChannel.disconnect(deviceId);
+      try {
+        await pending;
+      } catch (_) {
+        // Cancelled, or failed by itself.
+      }
+      _router.forget(deviceId);
+      return;
+    }
     if (pending != null) {
       // Disconnecting while a connect is in flight would otherwise be a no-op,
       // leaving the connection the connect opens behind. Let it settle first.

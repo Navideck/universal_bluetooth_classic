@@ -9,14 +9,42 @@ import IOBluetooth
 /// run while a main-queue block is waiting for the channel, so the open always
 /// times out. `isConnected()` can be false on a live classic connection: for a
 /// dual-mode device it follows the BLE link, which comes and goes right after
-/// bonding.
+/// bonding. `openL2CAPChannelAsync` has the same follow-up in that state, so
+/// channels are only requested while `isConnected()` is true.
 final class MacHidChannelOpener: NSObject {
+    /// What the opener asks and tells its owner about the baseband link.
+    struct LinkHandler {
+        /// Whether the link can be older than this process.
+        let canBeStale: () -> Bool
+        /// Whether something else uses the link, so that it must not be closed.
+        let isShared: () -> Bool
+        /// A link opened by this opener is up and in use.
+        let onOpened: () -> Void
+        /// A link came up after the opener had finished.
+        let onOpenedLate: () -> Void
+    }
+
+    private enum Phase {
+        /// The link is thought to be up; the channels are being requested.
+        case channels
+        /// The link was asked to close, so that a new one can be opened.
+        case closingLink
+        /// A new link is needed or is being opened.
+        case openingLink
+    }
+
     static let defaultTimeout: TimeInterval = 15
     private static let pollInterval: TimeInterval = 0.05
     private static let retryDelay: TimeInterval = 0.5
     /// How long one request may stay unanswered before it is sent again.
     private static let requestTimeout: TimeInterval = 3
-    /// Fallback for when the disconnect notification does not arrive.
+    /// The same for a link that cannot be stale, where only a slow device is
+    /// left as an explanation.
+    private static let slowRequestTimeout: TimeInterval = 6
+    /// How long the device may look disconnected before its link is reopened.
+    private static let linkLossDelay: TimeInterval = 1
+    /// Fallback for when the disconnect notification does not arrive: macOS does
+    /// not post it when the link closes with an error.
     private static let linkCloseTimeout: TimeInterval = 4
     /// macOS reopens links one at a time, at up to several seconds each, so a
     /// phone can wait for all the others when several reconnect together.
@@ -25,18 +53,22 @@ final class MacHidChannelOpener: NSObject {
     private let device: IOBluetoothDevice
     private let delegate: AnyObject
     private let timeout: TimeInterval
-    private var deadline: Date
+    private let link: LinkHandler
     private let isOpen: (BluetoothL2CAPPSM) -> Bool
+    private var deadline: Date
     private var completion: ((Error?) -> Void)?
 
+    private var phase = Phase.channels
     private var requestedPsm: BluetoothL2CAPPSM?
     private var requestedChannel: IOBluetoothL2CAPChannel?
     private var requestExpiresAt = Date.distantFuture
     private var retryAt = Date.distantPast
+    private var disconnectedSince: Date?
+    private var hasReopened = false
     private var hasRelinked = false
-    private var isRelinking = false
+    /// An `openConnection` has not been answered. This outlives `finish`, so a
+    /// link that opens too late is still noticed.
     private var isOpeningLink = false
-    private var isLinkClosed = false
     private var linkCloseDeadline = Date.distantPast
     private var disconnectNotification: IOBluetoothUserNotification?
     private var lastStatus: IOReturn = kIOReturnTimeout
@@ -45,17 +77,20 @@ final class MacHidChannelOpener: NSObject {
         device: IOBluetoothDevice,
         delegate: AnyObject,
         timeout: TimeInterval,
+        link: LinkHandler,
         isOpen: @escaping (BluetoothL2CAPPSM) -> Bool
     ) {
         self.device = device
         self.delegate = delegate
-        self.isOpen = isOpen
         self.timeout = timeout
+        self.link = link
+        self.isOpen = isOpen
         deadline = Date(timeIntervalSinceNow: timeout)
     }
 
     func start(completion: @escaping (Error?) -> Void) {
         self.completion = completion
+        observeLink()
         step()
     }
 
@@ -63,18 +98,19 @@ final class MacHidChannelOpener: NSObject {
         finish(PigeonError(code: "Cancelled", message: "HID connection cancelled", details: nil))
     }
 
-    func openFailed(psm: BluetoothL2CAPPSM, status: IOReturn) {
-        guard requestedPsm == psm else { return }
+    /// A requested channel failed to open, or closed before its open was
+    /// reported. Ignores channels of earlier requests.
+    func channelFailed(_ channel: IOBluetoothL2CAPChannel, status: IOReturn) {
+        guard let requestedPsm, requestedPsm == channel.psm,
+              requestedChannel == nil || requestedChannel === channel else { return }
+        requestFailed(status)
+    }
+
+    private func requestFailed(_ status: IOReturn) {
         lastStatus = status
         requestedPsm = nil
         requestedChannel = nil
         retryAt = Date(timeIntervalSinceNow: Self.retryDelay)
-    }
-
-    /// A requested channel can close before its open is reported.
-    func channelClosed(_ channel: IOBluetoothL2CAPChannel) {
-        guard let requestedPsm, requestedChannel === channel else { return }
-        openFailed(psm: requestedPsm, status: kIOReturnNotOpen)
     }
 
     private func step() {
@@ -86,48 +122,130 @@ final class MacHidChannelOpener: NSObject {
         }
         let now = Date()
         if now >= deadline {
-            let name = psm == BTChannels.Control ? "ControlChannel" : "Interrupt"
-            let reason = String(cString: mach_error_string(Int32(lastStatus)))
-            finish(PigeonError(code: "Failed", message: "Failed to open \(name) \(lastStatus) \(reason)", details: nil))
+            fail(psm)
             return
         }
+        switch phase {
+        case .channels:
+            stepChannels(psm, now: now)
+        case .closingLink:
+            // Without the notification the link can still be closing, so wait
+            // until it also looks closed.
+            if now >= linkCloseDeadline, !device.isConnected() {
+                openLink()
+            }
+        case .openingLink:
+            if !isOpeningLink, now >= retryAt {
+                openLink()
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pollInterval) { [self] in step() }
+    }
+
+    private func stepChannels(_ psm: BluetoothL2CAPPSM, now: Date) {
         if requestedPsm == psm, now >= requestExpiresAt {
             // macOS can drop a channel it just opened without calling the
             // delegate, so an unanswered request is replaced.
             let unanswered = requestedChannel
-            openFailed(psm: psm, status: kIOReturnTimeout)
+            requestFailed(kIOReturnTimeout)
             unanswered?.close()
-            relinkIfStale(psm)
+            if psm == BTChannels.Control, link.canBeStale(), canRelink {
+                relink()
+                return
+            }
         }
-        if isRelinking {
+        guard requestedPsm != psm else { return }
+        if device.isConnected() {
+            disconnectedSince = nil
+            if now >= retryAt {
+                request(psm)
+            }
+            return
+        }
+        let since = disconnectedSince ?? now
+        disconnectedSince = since
+        // An unpaired device is left alone: opening a link shows a pairing prompt.
+        guard now.timeIntervalSince(since) >= Self.linkLossDelay, device.isPaired() else { return }
+        if hasReopened, canRelink {
+            // The classic link is up without the BLE one, for example after a
+            // reconnect that overtook a disconnect. No channel opens like that.
             relink()
+        } else {
+            hasReopened = true
+            openLink()
         }
-        if !isRelinking, requestedPsm != psm, now >= retryAt, device.isConnected() {
-            request(psm)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pollInterval) { [self] in step() }
+    }
+
+    private var canRelink: Bool {
+        !hasRelinked && device.isPaired() && !link.isShared()
     }
 
     /// When the baseband link is older than this process, macOS reports the
     /// device as connected and skips its own connect step, then closes every
     /// channel opened on that link. Only a link opened from here can be used.
-    /// An unpaired device is left alone: it may be showing a pairing prompt.
-    private func relinkIfStale(_ psm: BluetoothL2CAPPSM) {
-        guard !hasRelinked, psm == BTChannels.Control, device.isPaired() else { return }
+    private func relink() {
         hasRelinked = true
-        isRelinking = true
+        disconnectedSince = nil
+        phase = .closingLink
         deadline = Date(timeIntervalSinceNow: Self.relinkTimeout)
         linkCloseDeadline = Date(timeIntervalSinceNow: Self.linkCloseTimeout)
+        device.closeConnection()
+    }
+
+    private func openLink() {
+        phase = .openingLink
+        disconnectedSince = nil
+        isOpeningLink = true
+        // Reports to `connectionComplete` on the main queue, also when the link
+        // turns out to be up already.
+        let status = device.openConnection(self)
+        if status != kIOReturnSuccess {
+            linkFailed(status)
+        }
+    }
+
+    private func linkFailed(_ status: IOReturn) {
+        isOpeningLink = false
+        lastStatus = status
+        retryAt = Date(timeIntervalSinceNow: Self.retryDelay)
+    }
+
+    @objc func connectionComplete(_: IOBluetoothDevice, status: IOReturn) {
+        let wasOpeningLink = isOpeningLink
+        if status == kIOReturnSuccess {
+            // IOBluetooth keeps this object as the target of the device, so
+            // links opened later by something else are reported here as well.
+            guard wasOpeningLink else { return }
+            isOpeningLink = false
+            guard completion != nil else {
+                link.onOpenedLate()
+                return
+            }
+            link.onOpened()
+            if hasRelinked {
+                deadline = max(deadline, Date(timeIntervalSinceNow: timeout))
+            }
+            phase = .channels
+            retryAt = Date.distantPast
+        } else {
+            guard completion != nil else {
+                isOpeningLink = false
+                return
+            }
+            if wasOpeningLink {
+                linkFailed(status)
+            } else {
+                linkLost(status)
+            }
+        }
+    }
+
+    private func observeLink() {
+        stopObservingLink()
         disconnectNotification = device.register(
             forDisconnectNotification: self,
             selector: #selector(linkClosed(_:device:))
         )
-        device.closeConnection()
-    }
-
-    @objc private func linkClosed(_: IOBluetoothUserNotification, device _: IOBluetoothDevice) {
-        isLinkClosed = true
-        stopObservingLink()
     }
 
     private func stopObservingLink() {
@@ -135,41 +253,51 @@ final class MacHidChannelOpener: NSObject {
         disconnectNotification = nil
     }
 
-    private func relink() {
-        // The BLE side of a phone drops first, which briefly makes
-        // `isConnected()` false while the Classic link is still closing.
-        guard !isOpeningLink, isLinkClosed || Date() >= linkCloseDeadline, !device.isConnected() else { return }
-        isOpeningLink = true
-        if device.openConnection(self) != kIOReturnSuccess {
-            connectionComplete(device, status: kIOReturnError)
-        }
+    @objc private func linkClosed(_: IOBluetoothUserNotification, device _: IOBluetoothDevice) {
+        guard completion != nil else { return }
+        observeLink()
+        linkLost(kIOReturnNotOpen)
     }
 
-    @objc func connectionComplete(_: IOBluetoothDevice, status: IOReturn) {
+    private func linkLost(_ status: IOReturn) {
+        requestFailed(status)
         isOpeningLink = false
-        if status == kIOReturnSuccess {
-            isRelinking = false
-            deadline = Date(timeIntervalSinceNow: timeout)
-        } else {
-            lastStatus = status
+        // The user can have rejected the pairing: do not ask again.
+        guard device.isPaired() else {
+            fail(BTChannels.Control)
+            return
         }
+        if phase == .closingLink {
+            retryAt = Date.distantPast
+        }
+        phase = .openingLink
     }
 
     private func request(_ psm: BluetoothL2CAPPSM) {
         requestedPsm = psm
-        requestExpiresAt = Date(timeIntervalSinceNow: Self.requestTimeout)
+        let isStaleCandidate = link.canBeStale() && canRelink
+        requestExpiresAt = Date(
+            timeIntervalSinceNow: isStaleCandidate ? Self.requestTimeout : Self.slowRequestTimeout
+        )
         var channel: IOBluetoothL2CAPChannel?
         let status = device.openL2CAPChannelAsync(&channel, withPSM: psm, delegate: delegate)
         if status == kIOReturnSuccess {
             requestedChannel = channel
         } else {
-            openFailed(psm: psm, status: status)
+            requestFailed(status)
         }
+    }
+
+    private func fail(_ psm: BluetoothL2CAPPSM) {
+        let name = psm == BTChannels.Control ? "ControlChannel" : "Interrupt"
+        let reason = String(cString: mach_error_string(Int32(lastStatus)))
+        finish(PigeonError(code: "Failed", message: "Failed to open \(name) \(lastStatus) \(reason)", details: nil))
     }
 
     private func finish(_ error: Error?) {
         guard let completion else { return }
         self.completion = nil
+        requestedPsm = nil
         requestedChannel = nil
         stopObservingLink()
         completion(error)

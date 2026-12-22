@@ -233,7 +233,10 @@ await UniversalBluetooth.sendHidReport(
 ```
 
 `connect` accepts an optional `timeout`; the HID transport completes only on a
-confirmed connection, not on a request that is still connecting.
+confirmed connection, not on a request that is still connecting. On macOS the
+timeout covers opening the HID channels; waiting for the Bluetooth link to the
+device is not counted, because macOS opens links one at a time. Call
+`disconnect` to give up earlier.
 
 Respond to HID get-report requests:
 
