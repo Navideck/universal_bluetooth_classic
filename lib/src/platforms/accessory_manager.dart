@@ -69,13 +69,16 @@ class AccessoryManager extends UniversalBluetoothInterface {
         defaultTargetPlatform == TargetPlatform.macOS) {
       // The macOS HID connect can take long and is cancelled by the native
       // disconnect, which also closes a link that opens afterwards.
-      await _hidManagerChannel.disconnect(deviceId);
       try {
-        await pending;
-      } catch (_) {
-        // Cancelled, or failed by itself.
+        await _hidManagerChannel.disconnect(deviceId);
+      } finally {
+        try {
+          await pending;
+        } catch (_) {
+          // Cancelled, or failed by itself.
+        }
+        _router.forget(deviceId);
       }
-      _router.forget(deviceId);
       return;
     }
     if (pending != null) {

@@ -70,7 +70,7 @@ public class UniversalBluetoothPlugin: NSObject, FlutterPlugin {
 
     /// The format of `addressString`, which every map here is keyed by.
     private func canonicalAddress(_ deviceId: String) -> String {
-        deviceId.lowercased().replacingOccurrences(of: ":", with: "-")
+        IOBluetoothDevice(addressString: deviceId)?.addressString ?? deviceId
     }
 
     public static func register(with registrar: FlutterPluginRegistrar) {
@@ -491,6 +491,12 @@ extension UniversalBluetoothPlugin: IOBluetoothL2CAPChannelDelegate {
         }
         guard let deviceId: String = channel.device?.addressString else {
             print("ChannelOpened but no device address")
+            return
+        }
+        // A channel left over from an attempt that timed out or was cancelled
+        // is not this session's.
+        guard hidChannelOpeners[deviceId]?.channelOpened(channel) == true else {
+            print("Ignoring unexpected channel open for \(deviceId) psm \(channel.psm)")
             return
         }
         switch channel.psm {

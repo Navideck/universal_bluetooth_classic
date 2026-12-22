@@ -62,6 +62,7 @@ enum MacPairer {
         completion: @escaping (Result<Bool, Error>) -> Void
     ) {
         if device.isConnected() {
+            onOpenResult(kIOReturnSuccess, 0)
             completion(.success(true))
             return
         }

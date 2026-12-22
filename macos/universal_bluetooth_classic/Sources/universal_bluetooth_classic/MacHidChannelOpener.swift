@@ -106,6 +106,15 @@ final class MacHidChannelOpener: NSObject {
         requestFailed(status)
     }
 
+    /// Whether a successful open belongs to the request this opener is waiting
+    /// for. Ignores channels of earlier or abandoned requests.
+    func channelOpened(_ channel: IOBluetoothL2CAPChannel) -> Bool {
+        guard completion != nil,
+              let requestedPsm, requestedPsm == channel.psm,
+              requestedChannel == nil || requestedChannel === channel else { return false }
+        return true
+    }
+
     private func requestFailed(_ status: IOReturn) {
         lastStatus = status
         requestedPsm = nil
