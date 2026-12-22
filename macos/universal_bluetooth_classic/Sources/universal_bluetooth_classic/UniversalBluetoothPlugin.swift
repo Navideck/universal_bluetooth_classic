@@ -18,6 +18,11 @@ public class UniversalBluetoothPlugin: NSObject, FlutterPlugin {
     var interruptNotification: IOBluetoothUserNotification?
 
     var delegateMap: [String: BTDevice] = [:]
+    /// The HID channel setup in progress for each device, if any.
+    var hidChannelOpeners: [String: MacHidChannelOpener] = [:]
+    /// The latest connect of each device that is still waiting for its link.
+    /// Used on the main thread only.
+    private var pendingLinks: [String: UUID] = [:]
     private lazy var inquiryScanner = MacInquiryScanner()
 
     // We initialize IOBluetoothPairingController in ObjC because in Swift no modal is shown
@@ -34,6 +39,21 @@ public class UniversalBluetoothPlugin: NSObject, FlutterPlugin {
                 device: device.toBLuetoothDevice(self.delegateMap)
             ) { _ in }
         }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(applicationWillTerminate),
+            name: NSApplication.willTerminateNotification,
+            object: nil
+        )
+    }
+
+    /// Closes the HID links with the app. A link that outlives it is reported as
+    /// connected at the next launch, but macOS closes every channel opened on it.
+    @objc private func applicationWillTerminate(_: Notification) {
+        let devices = Set(delegateMap.keys).union(hidChannelOpeners.keys).union(pendingLinks.keys)
+            .compactMap { IOBluetoothDevice(addressString: $0) }
+        hidChannelOpeners.values.forEach { $0.cancel() }
+        devices.forEach { $0.closeConnection() }
     }
 
     public static func register(with registrar: FlutterPluginRegistrar) {
@@ -71,12 +91,16 @@ extension UniversalBluetoothPlugin: BluetoothHidManagerPlatformChannel {
             return
         }
 
+        let timeout = timeoutMillis.map { TimeInterval($0) / 1000 } ?? MacHidChannelOpener.defaultTimeout
         let existing = delegateMap[deviceId]
         if device.isConnected(), existing?.controlChannel != nil {
-            setupL2CAPChannels(device: device, deviceId: deviceId, completion: completion)
+            setupL2CAPChannels(device: device, deviceId: deviceId, timeout: timeout, completion: completion)
             return
         }
 
+        let key: String = device.addressString ?? deviceId
+        let attempt = UUID()
+        pendingLinks[key] = attempt
         // Open the connection off the platform thread, since it can block while
         // the page timeout elapses.
         DispatchQueue.global(qos: .userInitiated).async {
@@ -85,13 +109,24 @@ extension UniversalBluetoothPlugin: BluetoothHidManagerPlatformChannel {
                 withPageTimeout: UInt16(round(2.0 * 1600)),
                 authenticationRequired: true
             )
-            if ioReturn != kIOReturnSuccess {
-                let errorString = String(cString: mach_error_string(Int32(ioReturn)))
-                completion(.failure(PigeonError(code: "Failed", message: errorString, details: nil)))
-                return
-            }
             DispatchQueue.main.async {
-                self.setupL2CAPChannels(device: device, deviceId: deviceId, completion: completion)
+                let isCurrent = self.pendingLinks[key] == attempt
+                if isCurrent { self.pendingLinks.removeValue(forKey: key) }
+                if ioReturn != kIOReturnSuccess {
+                    let errorString = String(cString: mach_error_string(Int32(ioReturn)))
+                    completion(.failure(PigeonError(code: "Failed", message: errorString, details: nil)))
+                    return
+                }
+                guard isCurrent else {
+                    // macOS keeps trying after a disconnect. A link that opens
+                    // with nothing using it would be left over.
+                    if self.pendingLinks[key] == nil, self.delegateMap[key] == nil {
+                        device.closeConnection()
+                    }
+                    completion(.failure(PigeonError(code: "Cancelled", message: "HID connection cancelled", details: nil)))
+                    return
+                }
+                self.setupL2CAPChannels(device: device, deviceId: deviceId, timeout: timeout, completion: completion)
             }
         }
     }
@@ -99,61 +134,69 @@ extension UniversalBluetoothPlugin: BluetoothHidManagerPlatformChannel {
     private func setupL2CAPChannels(
         device: IOBluetoothDevice,
         deviceId: String,
+        timeout: TimeInterval,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        let btDevice = delegateMap[deviceId] ?? BTDevice()
+        let key: String = device.addressString ?? deviceId
+        let btDevice = session(for: key)
+        btDevice.device = device
 
         if btDevice.interruptChannel != nil && btDevice.controlChannel != nil {
-            print("Channel already opened")
             btDevice.reportedConnected = true
             onConnectionUpdate(deviceId: deviceId, connected: true)
             completion(.success(()))
             return
         }
 
-        btDevice.device = device
+        hidChannelOpeners[key]?.cancel()
         device.performSDPQuery(self)
 
-        var controlChannel: IOBluetoothL2CAPChannel?
-        var result = device.openL2CAPChannelSync(&controlChannel, withPSM: BTChannels.Control, delegate: self)
-        if result != kIOReturnSuccess {
-            let errorString = String(cString: mach_error_string(Int32(result)))
-            completion(.failure(PigeonError(code: "Failed", message: "Failed to open ControlChannel \(result) \(errorString)", details: nil)))
-            return
-        }
-        btDevice.controlChannel = controlChannel
-
-        var interruptChannel: IOBluetoothL2CAPChannel?
-        result = device.openL2CAPChannelSync(&interruptChannel, withPSM: BTChannels.Interrupt, delegate: self)
-        if result != kIOReturnSuccess {
-            // A half-open session must not look usable: close what we opened.
-            controlChannel?.close()
-            btDevice.controlChannel = nil
-            btDevice.interruptChannel = nil
-            btDevice.reportedConnected = false
-            let errorString = String(cString: mach_error_string(Int32(result)))
-            completion(.failure(PigeonError(code: "Failed", message: "Failed to open Interrupt \(result) \(errorString)", details: nil)))
-            return
-        }
-        btDevice.interruptChannel = interruptChannel
-
-        delegateMap[device.addressString] = btDevice
-        // Only both channels together are a usable HID session.
-        if btDevice.controlChannel != nil && btDevice.interruptChannel != nil {
-            btDevice.reportedConnected = true
-            onConnectionUpdate(deviceId: deviceId, connected: true)
-            completion(.success(()))
-        } else {
-            completion(.failure(PigeonError(code: "Failed", message: "HID channels incomplete", details: nil)))
+        let opener = MacHidChannelOpener(
+            device: device,
+            delegate: self,
+            timeout: timeout,
+            isOpen: { [weak self] psm in
+                guard let session = self?.delegateMap[key] else { return false }
+                return psm == BTChannels.Control ? session.controlChannel != nil : session.interruptChannel != nil
+            }
+        )
+        hidChannelOpeners[key] = opener
+        opener.start { [weak self, weak opener] error in
+            guard let self else { return }
+            if let opener, self.hidChannelOpeners[key] === opener {
+                self.hidChannelOpeners.removeValue(forKey: key)
+                // A half-open session must not look usable: close what we opened.
+                if error != nil {
+                    self.closeSession(deviceId: key)
+                    device.closeConnection()
+                }
+            }
+            if let error {
+                completion(.failure(error))
+            } else {
+                self.reportConnectedIfReady(deviceId: key)
+                completion(.success(()))
+            }
         }
     }
 
+    private func closeSession(deviceId: String) {
+        guard let btDevice = delegateMap.removeValue(forKey: deviceId) else { return }
+        let channels = [btDevice.interruptChannel, btDevice.controlChannel]
+        btDevice.interruptChannel = nil
+        btDevice.controlChannel = nil
+        btDevice.reportedConnected = false
+        channels.forEach { $0?.close() }
+    }
 
     func disconnect(deviceId: String, completion: @escaping (Result<Void, Error>) -> Void) {
         guard let device = IOBluetoothDevice(addressString: deviceId) else {
             completion(.failure(PigeonError(code: "Failed", message: "Device not found", details: nil)))
             return
         }
+        let key: String = device.addressString ?? deviceId
+        pendingLinks.removeValue(forKey: key)
+        hidChannelOpeners[key]?.cancel()
         // Close connection
         let ioReturn: IOReturn = device.closeConnection()
         if ioReturn != kIOReturnSuccess {
@@ -368,6 +411,10 @@ extension UniversalBluetoothPlugin: IOBluetoothL2CAPChannelDelegate {
     @objc public func l2capChannelOpenComplete(_ channel: IOBluetoothL2CAPChannel, status: IOReturn) {
         if status != kIOReturnSuccess {
             print("L2capChannelOpenCompleteStatus \(status)")
+            if let deviceId: String = channel.device?.addressString {
+                hidChannelOpeners[deviceId]?.openFailed(psm: channel.psm, status: status)
+            }
+            return
         }
         guard let deviceId: String = channel.device?.addressString else {
             print("ChannelOpened but no device address")
@@ -393,18 +440,18 @@ extension UniversalBluetoothPlugin: IOBluetoothL2CAPChannelDelegate {
             print("ChannelClosed but no device address")
             return
         }
+        hidChannelOpeners[deviceId]?.channelClosed(channel)
         let btDevice = delegateMap[deviceId]
         switch channel.psm {
         case BTChannels.Control:
             print("Closed ControlChannel for \(deviceId)")
-            if btDevice?.controlChannel === channel {
-                btDevice?.controlChannel = nil
-            }
+            // A channel left over from an earlier attempt is not this session's.
+            guard btDevice?.controlChannel === channel else { return }
+            btDevice?.controlChannel = nil
         case BTChannels.Interrupt:
             print("Closed InterruptChannel for \(deviceId)")
-            if btDevice?.interruptChannel === channel {
-                btDevice?.interruptChannel = nil
-            }
+            guard btDevice?.interruptChannel === channel else { return }
+            btDevice?.interruptChannel = nil
         default:
             return
         }

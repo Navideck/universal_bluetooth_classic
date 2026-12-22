@@ -43,6 +43,9 @@ final class MacInquiryScanner: NSObject {
         isScanning = true
         pendingNameRequests.removeAll()
         reportedNames.removeAll()
+        // The inquiry object reports each device only once until it is cleared, so
+        // a device seen in an earlier session would never be reported again.
+        inquiry.clearFoundDevices()
         invalidatePendingRestart()
         do {
             try startInquiry()
